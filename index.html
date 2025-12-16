@@ -43,39 +43,39 @@
                 <ul>
                     <li><strong>Cards 2-10:</strong> face value</li>
                     <li><strong>Face cards (J, Q, K):</strong> value 10</li>
-                    <li><strong>Aces:</strong> value 1 or 11 (player's choice)</li>
+                    <li><strong>Aces:</strong> value 1 or 11 (automatically optimized)</li>
                 </ul>
                 
                 <h3>Game Play</h3>
                 <ol>
-                    <li>Place your bet using chips</li>
-                    <li>You receive 2 face-up cards, the dealer 1 face-up and 1 face-down</li>
-                    <li>Choose an action: Hit, Stand, Double, Split, Surrender</li>
-                    <li>The dealer draws to a minimum of 17 points</li>
+                    <li>Place your bet using chips (minimum $5)</li>
+                    <li>You receive 2 face-up cards, dealer gets 1 up and 1 down</li>
+                    <li>Choose your action based on your hand</li>
+                    <li>Dealer draws to minimum 17</li>
                 </ol>
                 
                 <h3>Player Actions</h3>
                 <ul>
                     <li><strong>Hit:</strong> draw another card</li>
                     <li><strong>Stand:</strong> end your turn</li>
-                    <li><strong>Double Down:</strong> double your bet and draw exactly 1 card</li>
-                    <li><strong>Split:</strong> split a pair into 2 separate hands (requires an additional bet)</li>
-                    <li><strong>Surrender:</strong> give up and recover half your bet</li>
-                    <li><strong>Insurance:</strong> insurance when the dealer has an ace (half the bet)</li>
+                    <li><strong>Double Down:</strong> double bet, draw 1 card, turn ends</li>
+                    <li><strong>Split:</strong> split pair into 2 hands (requires equal bet)</li>
+                    <li><strong>Surrender:</strong> forfeit hand, recover half bet (first 2 cards only)</li>
+                    <li><strong>Insurance:</strong> side bet when dealer shows Ace (pays 2:1)</li>
                 </ul>
                 
                 <h3>Payouts</h3>
                 <ul>
-                    <li><strong>Blackjack:</strong> 3:2 (e.g., $10 → win $15)</li>
-                    <li><strong>Regular Win:</strong> 1:1 (e.g., $10 → win $10)</li>
-                    <li><strong>Insurance:</strong> 2:1</li>
-                    <li><strong>Push:</strong> bet returned</li>
+                    <li><strong>Blackjack:</strong> 3:2 (e.g., bet $10 → win $15)</li>
+                    <li><strong>Regular Win:</strong> 1:1 (e.g., bet $10 → win $10)</li>
+                    <li><strong>Insurance Win:</strong> 2:1</li>
+                    <li><strong>Push (Tie):</strong> bet returned</li>
                 </ul>
                 
                 <h3>Dealer Rules</h3>
-                <p>The dealer must draw cards up to 16 inclusive and stand on 17 or more.</p>
+                <p>Dealer must hit on 16 and below, stand on 17 or more.</p>
                 
-                <button class="btn-primary" onclick="closeRules()">I Understand</button>
+                <button class="btn-primary" onclick="closeRules()">Got It</button>
             </div>
         </div>
     </div>
@@ -91,15 +91,15 @@
                 <div class="stats-grid">
                     <div class="stat-box">
                         <div class="stat-value" id="totalHands">0</div>
-                        <div class="stat-label">Hands Dealt</div>
+                        <div class="stat-label">Hands</div>
                     </div>
                     <div class="stat-box">
                         <div class="stat-value" id="handsWon">0</div>
-                        <div class="stat-label">Hands Won</div>
+                        <div class="stat-label">Won</div>
                     </div>
                     <div class="stat-box">
                         <div class="stat-value" id="handsLost">0</div>
-                        <div class="stat-label">Hands Lost</div>
+                        <div class="stat-label">Lost</div>
                     </div>
                     <div class="stat-box">
                         <div class="stat-value" id="pushes">0</div>
@@ -131,28 +131,42 @@
     <div id="gameContainer" class="hidden">
         <!-- Header -->
         <header class="game-header">
-            <div class="header-left">
-                <div class="balance-display">
-                    <span class="label">Balance:</span>
+            <div class="header-section header-left">
+                <div class="info-display balance-display">
+                    <span class="label">Balance</span>
                     <span class="value" id="balance">$1000</span>
                 </div>
-                <div class="bet-display">
-                    <span class="label">Bet:</span>
+                <div class="info-display bet-display">
+                    <span class="label">Bet</span>
                     <span class="value" id="currentBet">$0</span>
                 </div>
             </div>
-            <div class="header-center">
+            
+            <div class="header-section header-center">
                 <h1 class="game-title">♠ BLACKJACK ♥</h1>
             </div>
-            <div class="header-right">
+            
+            <div class="header-section header-right">
                 <button class="icon-btn" onclick="showRules()" title="Rules">
-                    <span>?</span>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="12" cy="12" r="10"/>
+                        <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/>
+                        <circle cx="12" cy="17" r="0.5" fill="currentColor"/>
+                    </svg>
                 </button>
                 <button class="icon-btn" onclick="showStats()" title="Statistics">
-                    <span>📊</span>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                        <line x1="18" y1="20" x2="18" y2="10"/>
+                        <line x1="12" y1="20" x2="12" y2="4"/>
+                        <line x1="6" y1="20" x2="6" y2="14"/>
+                    </svg>
                 </button>
                 <button class="icon-btn" onclick="newGame()" title="New Game">
-                    <span>🔄</span>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                        <polyline points="23 4 23 10 17 10"/>
+                        <polyline points="1 20 1 14 7 14"/>
+                        <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
+                    </svg>
                 </button>
             </div>
         </header>
@@ -168,7 +182,7 @@
                 <div class="cards-container" id="dealerCards"></div>
             </div>
 
-            <!-- Game Message -->
+            <!-- Game Message - repositioned -->
             <div class="message-area">
                 <p id="gameMessage">Place your bet to start</p>
             </div>
@@ -182,7 +196,7 @@
                 <div class="cards-container" id="playerCards"></div>
             </div>
 
-            <!-- Chips -->
+            <!-- Chips Area -->
             <div class="chips-area" id="chipsArea">
                 <div class="chip" data-value="5">
                     <span class="chip-value">5</span>
@@ -204,27 +218,13 @@
 
         <!-- Action Buttons -->
         <footer class="action-buttons">
-            <button id="dealBtn" class="btn-action" disabled>
-                <span>DEAL</span>
-            </button>
-            <button id="hitBtn" class="btn-action" disabled>
-                <span>HIT</span>
-            </button>
-            <button id="standBtn" class="btn-action" disabled>
-                <span>STAND</span>
-            </button>
-            <button id="doubleBtn" class="btn-action" disabled>
-                <span>DOUBLE</span>
-            </button>
-            <button id="splitBtn" class="btn-action hidden" disabled>
-                <span>SPLIT</span>
-            </button>
-            <button id="surrenderBtn" class="btn-action" disabled>
-                <span>SURRENDER</span>
-            </button>
-            <button id="insuranceBtn" class="btn-action hidden" disabled>
-                <span>INSURANCE</span>
-            </button>
+            <button id="dealBtn" class="btn-action" disabled>DEAL</button>
+            <button id="hitBtn" class="btn-action" disabled>HIT</button>
+            <button id="standBtn" class="btn-action" disabled>STAND</button>
+            <button id="doubleBtn" class="btn-action" disabled>DOUBLE</button>
+            <button id="splitBtn" class="btn-action hidden" disabled>SPLIT</button>
+            <button id="surrenderBtn" class="btn-action" disabled>SURRENDER</button>
+            <button id="insuranceBtn" class="btn-action hidden" disabled>INSURANCE</button>
         </footer>
     </div>
 

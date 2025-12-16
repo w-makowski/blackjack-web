@@ -10,14 +10,19 @@ const RANK_VALUES = {
 let gameState = {
     balance: 1000,
     currentBet: 0,
+    insuranceBet: 0,
     deck: [],
     playerHand: [],
     dealerHand: [],
+    splitHand: null,
+    currentHand: 'main', // 'main' or 'split'
     gamePhase: 'betting', // betting, playing, dealer, finished
     canDouble: false,
     canSplit: false,
     canSurrender: false,
     canInsurance: false,
+    hasInsurance: false,
+    isSplit: false,
     stats: {
         totalHands: 0,
         handsWon: 0,
@@ -283,6 +288,11 @@ function dealCards() {
     // Reset
     gameState.playerHand = [];
     gameState.dealerHand = [];
+    gameState.splitHand = null;
+    gameState.currentHand = 'main';
+    gameState.isSplit = false;
+    gameState.insuranceBet = 0;
+    gameState.hasInsurance = false;
     elements.playerCards.innerHTML = '';
     elements.dealerCards.innerHTML = '';
     
@@ -369,7 +379,7 @@ function checkInitialConditions() {
         gameState.canInsurance = true;
         elements.insuranceBtn.classList.remove('hidden');
         elements.insuranceBtn.disabled = false;
-        setMessage('Dealer has an Ace - insurance available');
+        setMessage('Dealer has Ace - insurance available');
     } else {
         setMessage('Your turn - HIT or STAND?');
     }
@@ -391,23 +401,45 @@ function checkInitialConditions() {
 // ===== PLAYER ACTIONS =====
 function hit() {
     const card = dealCard();
-    gameState.playerHand.push(card);
+    const currentHandArray = gameState.currentHand === 'split' ? gameState.splitHand : gameState.playerHand;
+    currentHandArray.push(card);
+    
     renderCard(card, elements.playerCards);
     
     setTimeout(() => {
         updateDisplay();
         
-        if (isBust(gameState.playerHand)) {
-            setMessage('YOU LOSE! You exceeded 21', 'lose');
-            gameState.stats.handsLost++;
-            gameState.stats.totalHands++;
-            gameState.stats.totalLost += gameState.currentBet;
-            endRound();
-        } else if (calculateHandValue(gameState.playerHand) === 21) {
+        if (isBust(currentHandArray)) {
+            if (gameState.isSplit && gameState.currentHand === 'main') {
+                // Switch to split hand
+                setMessage('Main hand bust! Playing split hand...');
+                gameState.currentHand = 'split';
+                setTimeout(() => {
+                    updateButtons();
+                    updateDisplay();
+                    setMessage('Split hand - HIT or STAND?');
+                }, 1500);
+            } else if (gameState.isSplit && gameState.currentHand === 'split') {
+                // Both hands bust
+                setMessage('Both hands bust!', 'lose');
+                gameState.stats.handsLost++;
+                gameState.stats.totalHands++;
+                gameState.stats.totalLost += gameState.currentBet * 2;
+                endRound();
+            } else {
+                // Regular bust
+                setMessage('BUST! You exceeded 21', 'lose');
+                gameState.stats.handsLost++;
+                gameState.stats.totalHands++;
+                gameState.stats.totalLost += gameState.currentBet;
+                endRound();
+            }
+        } else if (calculateHandValue(currentHandArray) === 21) {
             stand();
         } else {
             gameState.canSurrender = false;
             gameState.canDouble = false;
+            gameState.canSplit = false;
             updateButtons();
             setMessage('HIT or STAND?');
         }
@@ -415,6 +447,18 @@ function hit() {
 }
 
 function stand() {
+    if (gameState.isSplit && gameState.currentHand === 'main') {
+        // Switch to split hand
+        setMessage('Playing split hand...');
+        gameState.currentHand = 'split';
+        setTimeout(() => {
+            updateButtons();
+            updateDisplay();
+            setMessage('Split hand - HIT or STAND?');
+        }, 1000);
+        return;
+    }
+    
     gameState.gamePhase = 'dealer';
     disableButtons();
     setMessage('Dealer\'s turn...');
@@ -430,7 +474,7 @@ function stand() {
 
 function doubleDown() {
     if (gameState.balance < gameState.currentBet) {
-        setMessage('Insufficient funds to double down');
+        setMessage('Insufficient funds to double');
         return;
     }
     
@@ -441,14 +485,15 @@ function doubleDown() {
     
     // Deal one card
     const card = dealCard();
-    gameState.playerHand.push(card);
+    const currentHandArray = gameState.currentHand === 'split' ? gameState.splitHand : gameState.playerHand;
+    currentHandArray.push(card);
     renderCard(card, elements.playerCards);
     
     setTimeout(() => {
         updateDisplay();
         
-        if (isBust(gameState.playerHand)) {
-            setMessage('YOU LOSE! You exceeded 21', 'lose');
+        if (isBust(currentHandArray)) {
+            setMessage('BUST! You exceeded 21', 'lose');
             gameState.stats.handsLost++;
             gameState.stats.totalHands++;
             gameState.stats.totalLost += gameState.currentBet;
@@ -460,9 +505,38 @@ function doubleDown() {
 }
 
 function split() {
-    // Simplified - not fully implemented yet
-    setMessage('Split will be available soon!');
-    // TODO: Implement split functionality
+    if (gameState.balance < gameState.currentBet) {
+        setMessage('Insufficient funds to split');
+        return;
+    }
+    
+    // Deduct additional bet
+    gameState.balance -= gameState.currentBet;
+    
+    // Create split hand
+    gameState.splitHand = [gameState.playerHand.pop()];
+    gameState.isSplit = true;
+    gameState.canSplit = false;
+    gameState.canDouble = false;
+    gameState.canSurrender = false;
+    
+    // Deal additional cards to both hands
+    const card1 = dealCard();
+    const card2 = dealCard();
+    
+    gameState.playerHand.push(card1);
+    gameState.splitHand.push(card2);
+    
+    // Clear and re-render cards
+    elements.playerCards.innerHTML = '';
+    gameState.playerHand.forEach(card => renderCard(card, elements.playerCards));
+    
+    setTimeout(() => {
+        gameState.splitHand.forEach(card => renderCard(card, elements.playerCards));
+        updateDisplay();
+        updateButtons();
+        setMessage('Split! Playing main hand first');
+    }, 600);
 }
 
 function surrender() {
@@ -474,15 +548,73 @@ function surrender() {
     gameState.stats.totalHands++;
     gameState.stats.totalLost += (gameState.currentBet - returnAmount);
     
-    setMessage(`You surrendered - returned $${returnAmount}`);
+    setMessage(`Surrendered - $${returnAmount} returned`);
     endRound();
 }
 
 function insurance() {
-    // Simplified insurance
-    setMessage('Insurance will be available soon!');
+    const insuranceAmount = Math.floor(gameState.currentBet / 2);
+    
+    if (gameState.balance < insuranceAmount) {
+        setMessage('Insufficient funds for insurance');
+        return;
+    }
+    
+    gameState.insuranceBet = insuranceAmount;
+    gameState.balance -= insuranceAmount;
+    gameState.hasInsurance = true;
     elements.insuranceBtn.disabled = true;
-    // TODO: Implement insurance functionality
+    elements.insuranceBtn.classList.add('hidden');
+    
+    saveGameState();
+    updateDisplay();
+    setMessage(`Insurance placed: $${insuranceAmount}`);
+    
+    // Check if dealer has blackjack immediately
+    setTimeout(() => {
+        checkDealerBlackjackForInsurance();
+    }, 1500);
+}
+
+function checkDealerBlackjackForInsurance() {
+    // Peek at dealer's hole card for blackjack
+    const dealerValue = calculateHandValue(gameState.dealerHand);
+    
+    if (isBlackjack(gameState.dealerHand)) {
+        // Insurance wins 2:1
+        const insuranceWin = gameState.insuranceBet * 3;
+        gameState.balance += insuranceWin;
+        setMessage(`Dealer has Blackjack! Insurance pays $${insuranceWin - gameState.insuranceBet}`, 'win');
+        
+        // Continue with main hand resolution
+        setTimeout(() => {
+            gameState.dealerHand[1].hidden = false;
+            revealDealerCard();
+            
+            setTimeout(() => {
+                if (isBlackjack(gameState.playerHand)) {
+                    // Push on main bet
+                    gameState.balance += gameState.currentBet;
+                    gameState.stats.pushes++;
+                    setMessage('Push - both have Blackjack');
+                } else {
+                    // Lose main bet
+                    gameState.stats.handsLost++;
+                    gameState.stats.totalLost += gameState.currentBet;
+                    setMessage('Dealer Blackjack - you lose', 'lose');
+                }
+                gameState.stats.totalHands++;
+                endRound();
+            }, 1500);
+        }, 1500);
+    } else {
+        // Insurance loses
+        setMessage('No dealer Blackjack - insurance lost');
+        setTimeout(() => {
+            setMessage('Your turn - HIT or STAND?');
+            updateButtons();
+        }, 1500);
+    }
 }
 
 // ===== DEALER'S TURN =====
@@ -511,46 +643,100 @@ function playDealerHand() {
 
 // ===== DETERMINE WINNER =====
 function determineWinner() {
-    const playerValue = calculateHandValue(gameState.playerHand);
     const dealerValue = calculateHandValue(gameState.dealerHand);
     const dealerBust = isBust(gameState.dealerHand);
     
     gameState.stats.totalHands++;
     
-    if (dealerBust) {
-        // Dealer bust - player wins
-        const winAmount = gameState.currentBet * 2;
-        gameState.balance += winAmount;
-        gameState.stats.handsWon++;
-        gameState.stats.totalWon += gameState.currentBet;
+    if (gameState.isSplit) {
+        // Evaluate both hands
+        const mainValue = calculateHandValue(gameState.playerHand);
+        const splitValue = calculateHandValue(gameState.splitHand);
+        const mainBust = isBust(gameState.playerHand);
+        const splitBust = isBust(gameState.splitHand);
         
-        if (winAmount > gameState.stats.biggestWin) {
-            gameState.stats.biggestWin = winAmount;
+        let totalWin = 0;
+        let handsWon = 0;
+        let handsLost = 0;
+        
+        // Evaluate main hand
+        if (!mainBust) {
+            if (dealerBust || mainValue > dealerValue) {
+                totalWin += gameState.currentBet * 2;
+                handsWon++;
+            } else if (mainValue < dealerValue) {
+                handsLost++;
+            } else {
+                totalWin += gameState.currentBet; // Push
+            }
+        } else {
+            handsLost++;
         }
         
-        setMessage(`WIN! Dealer busted. You won $${gameState.currentBet}!`, 'win');
-    } else if (playerValue > dealerValue) {
-        // Player wins
-        const winAmount = gameState.currentBet * 2;
-        gameState.balance += winAmount;
-        gameState.stats.handsWon++;
-        gameState.stats.totalWon += gameState.currentBet;
-        
-        if (winAmount > gameState.stats.biggestWin) {
-            gameState.stats.biggestWin = winAmount;
+        // Evaluate split hand
+        if (!splitBust) {
+            if (dealerBust || splitValue > dealerValue) {
+                totalWin += gameState.currentBet * 2;
+                handsWon++;
+            } else if (splitValue < dealerValue) {
+                handsLost++;
+            } else {
+                totalWin += gameState.currentBet; // Push
+            }
+        } else {
+            handsLost++;
         }
         
-        setMessage(`WIN! ${playerValue} vs ${dealerValue}. You won $${gameState.currentBet}!`, 'win');
-    } else if (playerValue < dealerValue) {
-        // Dealer wins
-        gameState.stats.handsLost++;
-        gameState.stats.totalLost += gameState.currentBet;
-        setMessage(`LOSE! ${playerValue} vs ${dealerValue}. You lost $${gameState.currentBet}.`, 'lose');
+        gameState.balance += totalWin;
+        
+        if (handsWon > handsLost) {
+            gameState.stats.handsWon++;
+            gameState.stats.totalWon += totalWin - (gameState.currentBet * 2);
+            setMessage(`Won ${handsWon} hand(s)! +$${totalWin - (gameState.currentBet * 2)}`, 'win');
+        } else if (handsLost > handsWon) {
+            gameState.stats.handsLost++;
+            gameState.stats.totalLost += (gameState.currentBet * 2) - totalWin;
+            setMessage(`Lost ${handsLost} hand(s)`, 'lose');
+        } else {
+            gameState.stats.pushes++;
+            setMessage('Split result: Push');
+        }
+        
     } else {
-        // Push
-        gameState.balance += gameState.currentBet;
-        gameState.stats.pushes++;
-        setMessage(`PUSH! Both have ${playerValue}.`);
+        // Regular hand evaluation
+        const playerValue = calculateHandValue(gameState.playerHand);
+        
+        if (dealerBust) {
+            const winAmount = gameState.currentBet * 2;
+            gameState.balance += winAmount;
+            gameState.stats.handsWon++;
+            gameState.stats.totalWon += gameState.currentBet;
+            
+            if (winAmount > gameState.stats.biggestWin) {
+                gameState.stats.biggestWin = winAmount;
+            }
+            
+            setMessage(`WIN! Dealer bust. +$${gameState.currentBet}`, 'win');
+        } else if (playerValue > dealerValue) {
+            const winAmount = gameState.currentBet * 2;
+            gameState.balance += winAmount;
+            gameState.stats.handsWon++;
+            gameState.stats.totalWon += gameState.currentBet;
+            
+            if (winAmount > gameState.stats.biggestWin) {
+                gameState.stats.biggestWin = winAmount;
+            }
+            
+            setMessage(`WIN! ${playerValue} vs ${dealerValue}. +$${gameState.currentBet}`, 'win');
+        } else if (playerValue < dealerValue) {
+            gameState.stats.handsLost++;
+            gameState.stats.totalLost += gameState.currentBet;
+            setMessage(`LOSE! ${playerValue} vs ${dealerValue}. -$${gameState.currentBet}`, 'lose');
+        } else {
+            gameState.balance += gameState.currentBet;
+            gameState.stats.pushes++;
+            setMessage(`PUSH! Both have ${playerValue}`);
+        }
     }
     
     endRound();
@@ -566,7 +752,7 @@ function endRound() {
     // Check for bankruptcy
     if (gameState.balance < 5) {
         setTimeout(() => {
-            alert('Bankruptcy! You have run out of money.');
+            alert('Bankruptcy! You ran out of money.');
             resetGame();
         }, 2000);
         return;
@@ -576,15 +762,20 @@ function endRound() {
     setTimeout(() => {
         gameState.gamePhase = 'betting';
         gameState.currentBet = 0;
+        gameState.insuranceBet = 0;
+        gameState.hasInsurance = false;
         gameState.canDouble = false;
         gameState.canSplit = false;
         gameState.canSurrender = false;
         gameState.canInsurance = false;
+        gameState.isSplit = false;
+        gameState.splitHand = null;
+        gameState.currentHand = 'main';
         
         updateDisplay();
         updateButtons();
-        setMessage('Place your bet for the next round');
-    }, 3000);
+        setMessage('Place your bet for next round');
+    }, 3500);
 }
 
 // ===== RENDER CARDS =====
@@ -641,7 +832,8 @@ function updateDisplay() {
     elements.currentBet.textContent = `$${gameState.currentBet}`;
     
     // Hand values
-    const playerValue = calculateHandValue(gameState.playerHand);
+    const currentHandArray = gameState.currentHand === 'split' ? gameState.splitHand : gameState.playerHand;
+    const playerValue = calculateHandValue(currentHandArray || gameState.playerHand);
     const dealerVisibleValue = gameState.gamePhase === 'betting' || gameState.gamePhase === 'playing'
         ? (gameState.dealerHand.length > 0 ? RANK_VALUES[gameState.dealerHand[0].rank] : 0)
         : calculateHandValue(gameState.dealerHand);
@@ -656,7 +848,7 @@ function updateDisplay() {
 
 function setMessage(text, type = '') {
     elements.gameMessage.textContent = text;
-    elements.gameMessage.className = 'message';
+    elements.gameMessage.className = '';
     if (type) {
         elements.gameMessage.classList.add(type);
     }
@@ -669,7 +861,7 @@ function updateButtons() {
     elements.dealBtn.disabled = gameState.gamePhase !== 'betting' || gameState.currentBet < 5;
     elements.hitBtn.disabled = !canAct;
     elements.standBtn.disabled = !canAct;
-    elements.doubleBtn.disabled = !canAct || !gameState.canDouble;
+    elements.doubleBtn.disabled = !canAct || !gameState.canDouble || gameState.isSplit;
     elements.surrenderBtn.disabled = !canAct || !gameState.canSurrender;
     
     // Split
@@ -681,7 +873,7 @@ function updateButtons() {
     }
     
     // Insurance
-    if (gameState.canInsurance && canAct) {
+    if (gameState.canInsurance && canAct && !gameState.hasInsurance) {
         elements.insuranceBtn.classList.remove('hidden');
         elements.insuranceBtn.disabled = false;
     } else {
@@ -754,7 +946,7 @@ function resetStats() {
 }
 
 function newGame() {
-    if (confirm('Start a new game? Your current balance will be reset.')) {
+    if (confirm('Start a new game? Current balance will be reset.')) {
         resetGame();
     }
 }
@@ -762,9 +954,14 @@ function newGame() {
 function resetGame() {
     gameState.balance = 1000;
     gameState.currentBet = 0;
+    gameState.insuranceBet = 0;
+    gameState.hasInsurance = false;
     gameState.playerHand = [];
     gameState.dealerHand = [];
+    gameState.splitHand = null;
+    gameState.currentHand = 'main';
     gameState.gamePhase = 'betting';
+    gameState.isSplit = false;
     gameState.deck = createDeck(6);
     
     elements.playerCards.innerHTML = '';
